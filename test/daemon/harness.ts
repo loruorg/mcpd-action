@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -229,12 +230,15 @@ export class FakeJob {
     return this.#node('src/main.ts')
   }
 
-  end(): Promise<StepResult> {
+  async end(): Promise<StepResult> {
     const state = Object.entries(readVariables(this.#env.GITHUB_STATE ?? ''))
-    return this.#node(
+    const result = await this.#node(
       'src/post.ts',
       Object.fromEntries(state.map(([name, value]) => [`STATE_${name}`, value])),
     )
+    // A runner empties this folder too. It holds the mcpd of the job, about 100 MB.
+    await rm(join(this.#folder, 'temp'), { recursive: true })
+    return result
   }
 
   /** The variables that the steps after the action get. */
