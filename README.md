@@ -36,8 +36,7 @@ after it:
 - an OpenTelemetry exporter, which most agent frameworks have
   ([guides](https://mcpd.sh/docs/guides))
 
-It runs on Linux and macOS runners, x64 and arm64, and in job containers. On Windows, set `endpoint` to an mcpd outside the
-job.
+It runs on GitHub's Linux and macOS runners and in job containers. On Windows, set `endpoint` to an mcpd outside the job.
 
 ## Fail the job
 
