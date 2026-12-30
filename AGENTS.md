@@ -13,4 +13,4 @@
 - `artifact.ts` speaks the protocol of GitHub's own upload client. When GitHub raises `PROTOCOL` there, raise it here.
 - A new input needs a row in the README, a check in `settings.ts` and a job in `.github/workflows/action.yml` or a test in
   `test/daemon`.
-- Users pin `v1`. After a release tag, move it: `git tag -f v1 && git push -f origin v1`.
+- Users name `v1`, which is a branch, so an update is a normal push: `git push origin main:v1`.

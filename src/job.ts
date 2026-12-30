@@ -26,8 +26,6 @@ export interface Job {
    * for `pull_request_target` and `workflow_run`, so the action must not hand them on.
    */
   fromFork: boolean
-  /** GitHub gave the job no secrets and a token that only reads. */
-  readOnly: boolean
 }
 
 function readEvent(path: string | undefined): Json {
@@ -51,11 +49,9 @@ function isFork(event: Json, repository: string): boolean {
 export function readJob(env: NodeJS.ProcessEnv = process.env): Job {
   const event = readEvent(env.GITHUB_EVENT_PATH)
   const repository = env.GITHUB_REPOSITORY ?? ''
-  const eventName = env.GITHUB_EVENT_NAME ?? ''
   const pull = object(event.pull_request)
   const pullNumber = number(pull.number)
   const baseBranch = text(object(pull.base).ref)
-  const fromFork = isFork(event, repository)
   return {
     repository,
     repositoryId: env.GITHUB_REPOSITORY_ID ?? '',
@@ -68,7 +64,6 @@ export function readJob(env: NodeJS.ProcessEnv = process.env): Job {
     apiUrl: env.GITHUB_API_URL ?? 'https://api.github.com',
     graphqlUrl: env.GITHUB_GRAPHQL_URL ?? 'https://api.github.com/graphql',
     ...(pullNumber !== undefined && baseBranch !== undefined && { pull: { number: pullNumber, baseBranch } }),
-    fromFork,
-    readOnly: eventName === 'pull_request' && (fromFork || env.GITHUB_ACTOR === 'dependabot[bot]'),
+    fromFork: isFork(event, repository),
   }
 }

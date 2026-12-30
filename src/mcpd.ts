@@ -210,8 +210,8 @@ export class Mcpd {
     }
   }
 
-  async experiments(): Promise<Experiment[]> {
-    const answer = await this.#request('experiments', { project: this.#address.project })
+  async experiments(project: string): Promise<Experiment[]> {
+    const answer = await this.#request('experiments', { project })
     return list(answer).flatMap((value) => {
       const item = object(value)
       const id = text(item.experiment_id)

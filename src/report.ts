@@ -1,5 +1,5 @@
 /** Collects what the job did, and decides whether it stays inside the limits. */
-import { messageOf } from './actions.ts'
+import { annotate, messageOf } from './actions.ts'
 import type { Experiment, FailedStep, Mcpd, Run, Runs, ScorerDelta, Selection } from './mcpd.ts'
 import type { Limits } from './settings.ts'
 
@@ -90,9 +90,11 @@ export function findBaseline(candidate: Experiment, earlier: readonly Experiment
 }
 
 async function compareExperiments(question: Question, runs: readonly Run[]): Promise<Comparison[]> {
-  const mine = new Set(runs.flatMap((run) => run.experimentId ?? []))
-  if (mine.size === 0) return []
-  const all = await question.mcpd.experiments()
+  const recorded = runs.filter((run) => run.experimentId !== undefined)
+  const mine = new Set(recorded.map((run) => run.experimentId))
+  const projects = new Set(recorded.map((run) => run.project))
+  const all: Experiment[] = []
+  for (const project of projects) all.push(...(await question.mcpd.experiments(project)))
   const earlier = question.baseline ? all.filter((experiment) => !mine.has(experiment.id)) : []
   const comparisons: Comparison[] = []
   for (const candidate of all.filter((experiment) => mine.has(experiment.id))) {
@@ -133,7 +135,10 @@ export async function collect(question: Question): Promise<Report> {
     others: found.others,
     truncated: found.truncated,
     failures,
-    comparisons: await compareExperiments(question, runs),
+    comparisons: await compareExperiments(question, runs).catch((error: unknown) => {
+      annotate('warning', `The experiments of the job could not be read: ${messageOf(error)}`)
+      return []
+    }),
   }
   if (question.baseline && selection.from !== undefined) {
     const before = await mcpd.runs({ to: selection.from })

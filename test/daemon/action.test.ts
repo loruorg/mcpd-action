@@ -142,7 +142,7 @@ async function experiment(env: Record<string, string>, id: string, right: number
         min: 0,
         max: 1,
         trace_id,
-        created_at: now,
+        timestamp: now,
         correlation: { ...correlation, experiment_id: id },
       },
       key,

@@ -66,7 +66,7 @@ const runOf = (body: string): number => Number(/^<!-- mcpd-action \S+ (\d+)/.exe
 
 async function comment(job: Job, settings: Settings, body: string): Promise<void> {
   if (!job.pull) return
-  if (job.readOnly || job.fromFork) {
+  if (job.fromFork) {
     info('The report is in the job summary only: the token of this pull request may not write comments.')
     return
   }
@@ -164,5 +164,8 @@ export async function finish(): Promise<void> {
     await comment(job, settings, body)
   }
   info(`${report.totals.runs} runs, ${report.totals.failed} failed, ${formats.cost(report.totals.cost)}.`)
+  if (report.comparisons.some((one) => one.problem !== undefined)) {
+    annotate('warning', 'An experiment was not compared. The job summary says why.')
+  }
   failOn(checks)
 }

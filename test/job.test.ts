@@ -38,23 +38,17 @@ test('a pull request of the repository', () => {
   assert.equal(job.commit, 'head')
   assert.equal(job.workflow, '.github/workflows/test.yml')
   assert.equal(job.fromFork, false)
-  assert.equal(job.readOnly, false)
 })
 
 test('the code of a fork is known in each event that can run it', () => {
   for (const head of ['mallory/shop', null]) {
     assert.equal(jobOf('pull_request', pull(head)).fromFork, true)
-    assert.equal(jobOf('pull_request', pull(head)).readOnly, true)
     assert.equal(jobOf('pull_request_target', pull(head)).fromFork, true)
   }
   const run = (repository: string) => ({ workflow_run: { head_repository: { full_name: repository } } })
   assert.equal(jobOf('workflow_run', run('mallory/shop')).fromFork, true)
   assert.equal(jobOf('workflow_run', run('acme/shop')).fromFork, false)
   assert.equal(jobOf('push', { ref: 'refs/heads/main' }).fromFork, false)
-})
-
-test('a pull request of Dependabot has a token that only reads', () => {
-  assert.equal(jobOf('pull_request', pull('acme/shop'), { GITHUB_ACTOR: 'dependabot[bot]' }).readOnly, true)
 })
 
 test('the archive for a runner', () => {
