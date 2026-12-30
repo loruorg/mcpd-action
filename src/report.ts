@@ -79,9 +79,9 @@ export interface Question {
   baselineExperiment: string
 }
 
-/** The failed runs first, then the others, each in the order in which they started. */
+/** The failed runs first, then the ones that did not end well, then the others, each by their start. */
 export function inReadingOrder(runs: readonly Run[]): Run[] {
-  const rank = (run: Run): number => (run.outcome === 'failed' ? 0 : 1)
+  const rank = ({ outcome }: Run): number => (outcome === 'failed' ? 0 : outcome === 'succeeded' ? 2 : 1)
   return [...runs].sort((a, b) => rank(a) - rank(b) || a.startedAt.localeCompare(b.startedAt))
 }
 

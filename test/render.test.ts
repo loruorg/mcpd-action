@@ -72,10 +72,11 @@ test('failed runs come first', () => {
     run({ traceId: '1', startedAt: '2026-01-01T00:00:01Z' }),
     run({ traceId: '2', startedAt: '2026-01-01T00:00:03Z', outcome: 'failed' }),
     run({ traceId: '3', startedAt: '2026-01-01T00:00:02Z', outcome: 'failed' }),
+    run({ traceId: '4', startedAt: '2026-01-01T00:00:04Z', outcome: 'running' }),
   ]
   assert.deepEqual(
     inReadingOrder(runs).map((one) => one.traceId),
-    ['3', '2', '1'],
+    ['3', '2', '4', '1'],
   )
 })
 
