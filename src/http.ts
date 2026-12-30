@@ -10,7 +10,9 @@ export class HttpError extends Error {
   readonly status: number
 
   constructor(url: string, status: number, body: string) {
-    super(`${new URL(url).host} answered ${status}${body === '' ? '' : `: ${body.slice(0, 300)}`}`)
+    // The page that a proxy shows to people says nothing in a log.
+    const reason = body.trimStart().startsWith('<') ? '' : body.slice(0, 300)
+    super(`${new URL(url).host} answered ${status}${reason === '' ? '' : `: ${reason}`}`)
     this.status = status
   }
 }
