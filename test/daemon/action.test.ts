@@ -85,7 +85,7 @@ test('a job over its limits fails', async () => {
   assert.equal(end.status, 1)
   assert.match(end.log, /::error title=mcpd::Failed runs: 1 of 1, limit 0\./)
   assert.match(end.log, /::error title=mcpd::Cost: \$0\.00075, limit \$0\.0001\./)
-  assert.match(end.log, /::error title=mcpd::Slowest run: 1\.5 s, limit 1\.0 s\./)
+  assert.match(end.log, /::error title=mcpd::Slowest run: 1\.5 s, limit 1 s\./)
   assert.match(job.summary, /Cost: \$0\.00075, limit \$0\.0001\. \*\*Not passed/)
   assert.doesNotMatch(job.summary, /gh run download/)
 })
