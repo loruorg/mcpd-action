@@ -1,5 +1,5 @@
 # Uses the action the way a user does, on each kind of runner, and checks what it left.
-name: Action
+name: Runners
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ on:
     - cron: '47 5 * * 1'
 
 concurrency:
-  group: action-${{ github.ref }}
+  group: runners-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

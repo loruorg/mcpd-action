@@ -11,6 +11,6 @@
 - A problem of the action does not stop the agent. A wrong setting does, and so does a job whose limits could not be
   checked.
 - `artifact.ts` speaks the protocol of GitHub's own upload client. When GitHub raises `PROTOCOL` there, raise it here.
-- A new input needs a row in the README, a check in `settings.ts` and a job in `.github/workflows/action.yml` or a test in
+- A new input needs a row in the README, a check in `settings.ts` and a job in `.github/workflows/runners.yml` or a test in
   `test/daemon`.
 - Users name `v1`, which is a branch, so an update is a normal push: `git push origin main:v1`.

@@ -179,7 +179,7 @@ npm run test:daemon
 ```
 
 `npm run test:daemon` runs both parts of the action against a real mcpd, with a stand-in for GitHub's services. The workflow
-[Action](.github/workflows/action.yml) uses the action on real runners.
+[Runners](.github/workflows/runners.yml) uses the action on real runners.
 
 The [integration page](https://mcpd.sh/integrations/github-actions) has more examples. Questions go to the
 [issues](https://github.com/loruorg/mcpd-action/issues) or to hi@mcpd.sh.
