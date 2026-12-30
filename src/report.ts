@@ -43,6 +43,8 @@ export function totalsOf(runs: readonly Run[]): Totals {
 
 export interface Comparison {
   baseline: Experiment
+  /** The branch that the baseline ran on, when the action found it there. */
+  branch?: string
   candidate: Experiment
   scorers: ScorerDelta[]
   /** Why there is no decision. */
@@ -61,6 +63,8 @@ export interface Report {
   others: number
   truncated: boolean
   failures: Map<string, FailedStep>
+  /** The case of a dataset that a run answered, by trace id. */
+  cases: Map<string, string>
   baseline?: Baseline
   comparisons: Comparison[]
 }
@@ -89,35 +93,44 @@ export function findBaseline(candidate: Experiment, earlier: readonly Experiment
   return same.find((other) => other.name === candidate.name) ?? same[0]
 }
 
-async function compareExperiments(question: Question, runs: readonly Run[]): Promise<Comparison[]> {
+interface Experiments {
+  cases: Map<string, string>
+  comparisons: Comparison[]
+}
+
+async function readExperiments(question: Question, runs: readonly Run[]): Promise<Experiments> {
+  const { mcpd, binary, baseline: branch, baselineExperiment } = question
   const recorded = runs.filter((run) => run.experimentId !== undefined)
   const mine = new Set(recorded.map((run) => run.experimentId))
-  const projects = new Set(recorded.map((run) => run.project))
   const all: Experiment[] = []
-  for (const project of projects) all.push(...(await question.mcpd.experiments(project)))
-  const earlier = question.baseline ? all.filter((experiment) => !mine.has(experiment.id)) : []
-  const comparisons: Comparison[] = []
+  for (const project of new Set(recorded.map((run) => run.project)))
+    all.push(...(await mcpd.experiments(project)))
+  const earlier = branch ? all.filter((experiment) => !mine.has(experiment.id)) : []
+  const result: Experiments = { cases: new Map(), comparisons: [] }
   for (const candidate of all.filter((experiment) => mine.has(experiment.id))) {
-    const wanted = question.baselineExperiment || candidate.baselineId
-    const known = wanted
+    for (const [traceId, name] of await mcpd.cases(candidate.project, candidate.id))
+      result.cases.set(traceId, name)
+    const wanted = baselineExperiment || candidate.baselineId
+    const found = wanted
       ? all.find((experiment) => experiment.id === wanted)
       : findBaseline(candidate, earlier)
-    const baseline = known ?? (wanted ? { ...candidate, id: wanted, name: wanted } : undefined)
+    const baseline = found ?? (wanted ? { ...candidate, id: wanted, name: wanted } : undefined)
     if (baseline === undefined || baseline.id === candidate.id) continue
-    try {
-      if (question.binary === undefined) throw new Error('mcpd is not installed on this runner')
-      const scorers = await question.mcpd.compare(
-        question.binary,
-        candidate.project,
-        baseline.id,
-        candidate.id,
-      )
-      comparisons.push({ baseline, candidate, scorers })
-    } catch (error) {
-      comparisons.push({ baseline, candidate, scorers: [], problem: messageOf(error) })
+    const comparison: Comparison = {
+      baseline,
+      candidate,
+      scorers: [],
+      ...(!wanted && branch && { branch: branch.branch }),
     }
+    try {
+      if (binary === undefined) throw new Error('mcpd is not installed on this runner')
+      comparison.scorers = await mcpd.compare(binary, candidate.project, baseline.id, candidate.id)
+    } catch (error) {
+      comparison.problem = messageOf(error)
+    }
+    result.comparisons.push(comparison)
   }
-  return comparisons
+  return result
 }
 
 export async function collect(question: Question): Promise<Report> {
@@ -129,16 +142,17 @@ export async function collect(question: Question): Promise<Report> {
     const step = await mcpd.failedStep(run)
     if (step) failures.set(run.traceId, step)
   }
+  const experiments = await readExperiments(question, runs).catch((error: unknown): Experiments => {
+    annotate('warning', `The experiments of the job could not be read: ${messageOf(error)}`)
+    return { cases: new Map(), comparisons: [] }
+  })
   const report: Report = {
     runs,
     totals: totalsOf(runs),
     others: found.others,
     truncated: found.truncated,
     failures,
-    comparisons: await compareExperiments(question, runs).catch((error: unknown) => {
-      annotate('warning', `The experiments of the job could not be read: ${messageOf(error)}`)
-      return []
-    }),
+    ...experiments,
   }
   if (question.baseline && selection.from !== undefined) {
     const before = await mcpd.runs({ to: selection.from })

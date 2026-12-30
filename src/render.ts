@@ -10,7 +10,7 @@ const MAX_ERROR = 400
 
 const count = new Intl.NumberFormat('en-US')
 const cents = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const smallAmount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+const smallAmount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const tinyAmount = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 })
 
 export const formats: Formats = {
@@ -19,12 +19,14 @@ export const formats: Formats = {
     return `$${format.format(value)}`
   },
   time(milliseconds) {
+    if (milliseconds > 0 && milliseconds < 1) return 'under 1 ms'
     if (milliseconds < 1000) return `${Math.round(milliseconds)} ms`
     if (milliseconds < 59_950) return `${(milliseconds / 1000).toFixed(1)} s`
     const seconds = Math.round(milliseconds / 1000)
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
-    return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min ${seconds % 60} s`
+    if (hours > 0) return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`
+    return seconds % 60 === 0 ? `${minutes} min` : `${minutes} min ${seconds % 60} s`
   },
 }
 
@@ -69,6 +71,8 @@ const OUTCOMES: Record<Outcome, string> = {
 }
 
 export interface View {
+  /** The job that is reported, where that is not clear from the place of the report. */
+  job?: string
   checks: readonly Check[]
   /** The page of a run in mcpd. Absent for the mcpd of the job, which ends with it. */
   runLink?: (run: Run) => string
@@ -85,6 +89,8 @@ function runRow(run: Run, report: Report, view: View): string {
   let name = link
     ? `<a href="${link.replaceAll('&', '&amp;').replaceAll('"', '%22')}">${code(run.name)}</a>`
     : code(run.name)
+  const item = report.cases.get(run.traceId)
+  if (item !== undefined) name += ` ${code(item)}`
   const step = report.failures.get(run.traceId)
   if (step) {
     const others = step.others > 0 ? `<br>${plural(step.others, 'more failed step')}` : ''
@@ -138,8 +144,8 @@ function reading(scorer: ScorerDelta): string {
   return scorer.regressed ? '<b>Regressed</b>' : 'No regression'
 }
 
-function comparisonTable({ baseline, candidate, scorers, problem }: Comparison): string {
-  const title = `<h3>Experiment ${code(candidate.name)} against ${code(baseline.name)}</h3>`
+function comparisonTable({ baseline, branch, candidate, scorers, problem }: Comparison): string {
+  const title = `<h3>Experiment ${code(candidate.name)} against ${code(branch ?? baseline.name)}</h3>`
   if (problem !== undefined) return `${title}\n<p>No comparison: ${code(problem, MAX_ERROR)}</p>`
   const rows = scorers.map((scorer) =>
     row([
@@ -167,11 +173,11 @@ const NOTHING = `No agent run reached mcpd. The action sets \`MCPD_ENDPOINT\` an
 
 export function render(report: Report, view: View): string {
   const { totals } = report
-  const parts = [`## mcpd: ${headline(report)}`]
+  const parts = [`## mcpd: ${headline(report)}${view.job === undefined ? '' : ` in ${code(view.job)}`}`]
   if (view.checks.length > 0) {
     parts.push(
       view.checks
-        .map((one) => `- ${one.passed ? 'Passed' : '**Failed**'}. ${one.name}: ${one.detail}.`)
+        .map((one) => `- ${one.name}: ${one.detail}.${one.passed ? '' : ' **Not passed.**'}`)
         .join('\n'),
     )
   }
@@ -182,8 +188,9 @@ export function render(report: Report, view: View): string {
     parts.push(
       `${plural(totals.modelCalls, 'model call')}, ${plural(totals.toolCalls, 'tool call')}, ${plural(totals.tokens, 'token')}, ${cost}.`,
       ...report.comparisons.map(comparisonTable),
-      runsTable(report, view),
       ...(report.baseline ? [baselineTable(report, report.baseline)] : []),
+      '### Runs',
+      runsTable(report, view),
     )
   }
   if (report.others > 0) {

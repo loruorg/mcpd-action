@@ -86,7 +86,7 @@ test('a job over its limits fails', async () => {
   assert.match(end.log, /::error title=mcpd::Failed runs: 1 of 1, limit 0\./)
   assert.match(end.log, /::error title=mcpd::Cost: \$0\.00075, limit \$0\.0001\./)
   assert.match(end.log, /::error title=mcpd::Slowest run: 1\.5 s, limit 1\.0 s\./)
-  assert.match(job.summary, /\*\*Failed\*\*\. Cost/)
+  assert.match(job.summary, /Cost: \$0\.00075, limit \$0\.0001\. \*\*Not passed/)
   assert.doesNotMatch(job.summary, /gh run download/)
 })
 
@@ -177,6 +177,8 @@ test('a pull request is compared with its base branch', async (t) => {
     assert.match(end.log, /Scores: 1 regressed against the baseline/)
     assert.match(job.summary, /## mcpd: 24 runs, none failed/)
     assert.match(job.summary, /<b>Regressed<\/b>/)
+    assert.match(job.summary, /<code>support_agent<\/code> <code>q0<\/code>/)
+    assert.match(job.summary, /Experiment <code>agent<\/code> against <code>main<\/code>/)
     assert.match(job.summary, /<code>main<\/code> at <code>ba5eba5<\/code>/)
   })
   await t.test('and passes when none did', async () => {
@@ -209,7 +211,10 @@ test('one comment follows the pull request', async () => {
   await push(1001, answer())
   const [first] = github.comments
   assert.ok(first)
-  assert.match(first.body, /^<!-- mcpd-action \S+ 1001 -->\n## mcpd: the run did not fail/)
+  assert.match(
+    first.body,
+    /^<!-- mcpd-action \S+ 1001 -->\n## mcpd: the run did not fail in <code>test<\/code>/,
+  )
   assert.match(first.body, /\[The whole report\]\(https:\/\/github\.com\/acme\/shop\/actions\/runs\/1001\)/)
   // Somebody else's copy of the marker is not the comment to update.
   github.comments.unshift({ id: 50, body: first.body, mine: false })
