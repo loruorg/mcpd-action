@@ -24,6 +24,7 @@ const report = (runs: Run[], fields: Partial<Report> = {}): Report => ({
   others: 0,
   truncated: false,
   failures: new Map(),
+  cases: new Map(),
   comparisons: [],
   ...fields,
 })
@@ -85,13 +86,13 @@ test('the limits', () => {
   assert.deepEqual(results({}), [])
   assert.deepEqual(results({ maxCost: 0.51, maxFailedRuns: 1, maxDurationMs: 90_000 }), [
     'true 1 of 2, limit 1',
-    'true $0.5100, limit $0.5100',
+    'true $0.51, limit $0.51',
     'true 1 min 30 s, limit 1 min 30 s',
   ])
   assert.deepEqual(results({ maxCost: 0.5, maxFailedRuns: 0, maxDurationMs: 60_000 }), [
     'false 1 of 2, limit 0',
-    'false $0.5100, limit $0.5000',
-    'false 1 min 30 s, limit 1 min 0 s',
+    'false $0.51, limit $0.50',
+    'false 1 min 30 s, limit 1 min',
   ])
   assert.deepEqual(results({ maxFailedRuns: 0 }, []), ['false none was recorded, so the limits say nothing'])
 })
@@ -131,13 +132,14 @@ test('numbers a person reads', () => {
     '$0.00',
     '$0.0000012',
     '$0.0008',
-    '$0.2500',
+    '$0.25',
     '$3.00',
   ])
-  assert.deepEqual([12.4, 1500, 59_990, 61_000, 3_700_000].map(formats.time), [
+  assert.deepEqual([0.2, 12.4, 1500, 59_990, 61_000, 3_700_000].map(formats.time), [
+    'under 1 ms',
     '12 ms',
     '1.5 s',
-    '1 min 0 s',
+    '1 min',
     '1 min 1 s',
     '1 h 1 min',
   ])

@@ -228,6 +228,21 @@ export class Mcpd {
     })
   }
 
+  /** The case of the dataset that each run of an experiment answered, by trace id. */
+  async cases(project: string, experiment: string): Promise<Map<string, string>> {
+    const answer = object(
+      await this.#request(`experiments/${encodeURIComponent(experiment)}/results`, { project }),
+    )
+    const cases = new Map<string, string>()
+    for (const value of list(answer.items)) {
+      const item = object(value)
+      const traceId = text(item.trace_id)
+      const itemId = text(item.item_id)
+      if (traceId !== undefined && itemId !== undefined) cases.set(traceId, itemId)
+    }
+    return cases
+  }
+
   /** Compares two experiments with `mcpd eval`, so the decision is the same as on a command line. */
   async compare(
     binary: string,

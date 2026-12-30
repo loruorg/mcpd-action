@@ -35,7 +35,7 @@ function openCommands(job: Job, artifact: string): string {
     [
       '```sh',
       `gh run download ${job.runId} -R ${job.repository} -n ${quoted(artifact)} -D ${folder}`,
-      `docker run --rm -p 4317:4317 -v "$PWD/${folder}:/data" --user "$(id -u)" ghcr.io/loruorg/mcpd`,
+      `docker run --rm -p 127.0.0.1:4317:4317 -v "$PWD/${folder}:/data" --user "$(id -u)" ghcr.io/loruorg/mcpd`,
       '```',
     ].join('\n'),
     'Then open http://localhost:4317/app.',
@@ -156,7 +156,12 @@ export async function finish(): Promise<void> {
   const summary = process.env.GITHUB_STEP_SUMMARY
   if (summary) appendFileSync(summary, render(report, view))
   if (settings.comment) {
-    const short = { ...view, maxRuns: MAX_COMMENT_RUNS, footer: `[The whole report](${jobLink})` }
+    const short = {
+      ...view,
+      job: job.name,
+      maxRuns: MAX_COMMENT_RUNS,
+      footer: `[The whole report](${jobLink})`,
+    }
     let body = render(report, short)
     for (let runs = MAX_COMMENT_RUNS; body.length > MAX_COMMENT_LENGTH && runs > 0; runs -= 5) {
       body = render(report, { ...short, maxRuns: runs - 5 })
