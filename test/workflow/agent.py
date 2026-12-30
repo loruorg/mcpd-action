@@ -34,5 +34,6 @@ try:
 except TimeoutError:
     pass
 
-if not mcpd.shutdown():
+if not mcpd.flush():
     raise SystemExit("the runs did not reach mcpd")
+mcpd.shutdown()
