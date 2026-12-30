@@ -21,7 +21,7 @@ export const formats: Formats = {
   time(milliseconds) {
     if (milliseconds > 0 && milliseconds < 1) return 'under 1 ms'
     if (milliseconds < 1000) return `${Math.round(milliseconds)} ms`
-    if (milliseconds < 59_950) return `${(milliseconds / 1000).toFixed(1)} s`
+    if (milliseconds < 59_950) return `${(milliseconds / 1000).toFixed(1).replace('.0', '')} s`
     const seconds = Math.round(milliseconds / 1000)
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
