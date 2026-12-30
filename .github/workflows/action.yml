@@ -92,14 +92,15 @@ jobs:
         image: ghcr.io/loruorg/mcpd
         ports: ['4317:4317']
         env:
-          MCPD_INGEST_KEYS: example-key
-          MCPD_READ_KEYS: example-key
+          MCPD_INGEST_KEYS: key-that-sends
+          MCPD_READ_KEYS: key-that-reads
     steps:
       - uses: actions/checkout@v6
       - uses: ./
         with:
           endpoint: http://localhost:4317
-          api-key: example-key
+          api-key: key-that-sends
+          read-key: key-that-reads
           max-failed-runs: 1
       - run: pip install "$SDK" && python test/workflow/agent.py
 

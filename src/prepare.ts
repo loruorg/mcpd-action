@@ -8,7 +8,7 @@ import { GitHub, isRefused } from './github.ts'
 import { type Job, readJob } from './job.ts'
 import { Mcpd } from './mcpd.ts'
 import { type Session, saveSession } from './session.ts'
-import { readSettings, type Settings } from './settings.ts'
+import { type Remote, readSettings, type Settings } from './settings.ts'
 import { unzip } from './zip.ts'
 
 /** A larger database of the base branch would cost the job more time than the comparison is worth. */
@@ -142,20 +142,23 @@ async function startLocal(job: Job, settings: Settings, binary: Binary, startedA
   }
 }
 
-async function useRemote(
-  job: Job,
-  settings: Settings,
-  remote: NonNullable<Settings['remote']>,
-  startedAt: string,
-): Promise<Session> {
-  mask(remote.apiKey)
+function maskKeys({ apiKey, readKey }: Remote): void {
+  mask(apiKey)
+  mask(readKey)
+}
+
+async function useRemote(job: Job, settings: Settings, remote: Remote, startedAt: string): Promise<Session> {
+  maskKeys(remote)
   // The project can hold the runs of other jobs, so the runs of this one carry a version that only it has.
   const marker = `${job.commit.slice(0, 7)}-${job.runId}-${job.attempt}-${randomUUID().slice(0, 8)}`
-  exportSettings({ ...remote, project: settings.project, version: marker, force: true })
-  await new Mcpd({ ...remote, project: settings.project || '*' }).check().catch((error: unknown) => {
+  const { endpoint, apiKey, readKey } = remote
+  exportSettings({ endpoint, apiKey, project: settings.project, version: marker, force: true })
+  const reader = new Mcpd({ endpoint, apiKey: readKey, project: settings.project || '*' })
+  await reader.check().catch((error: unknown) => {
+    const hint = isRefused(error) ? ' Give read-key a key with the read scope.' : ''
     annotate(
       'warning',
-      `The job cannot read from ${remote.endpoint}, so its report will be missing: ${messageOf(error)}`,
+      `The job cannot read from ${endpoint}, so it gets no report.${hint} ${messageOf(error)}`,
     )
   })
   let binary: Binary | undefined
@@ -180,7 +183,7 @@ export async function prepare(): Promise<void> {
     return
   }
   if (settings.remote) {
-    mask(settings.remote.apiKey)
+    maskKeys(settings.remote)
     annotate(
       'notice',
       'This job runs the code of a fork. It does not get your key: its runs go to an mcpd in the job.',
