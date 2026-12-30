@@ -1,9 +1,9 @@
 /** The start of the job: gives the steps after it an mcpd to record to. */
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { addPath, annotate, info, mask, messageOf, SettingError, setEnv, setOutput } from './actions.ts'
-import { type Binary, databasePath, install, releaseTarget, start } from './daemon.ts'
+import { type Binary, type Daemon, databasePath, install, releaseTarget, start } from './daemon.ts'
 import { GitHub, isRefused } from './github.ts'
 import { type Job, readJob } from './job.ts'
 import { Mcpd } from './mcpd.ts'
@@ -14,7 +14,17 @@ import { unzip } from './zip.ts'
 /** A larger database of the base branch would cost the job more time than the comparison is worth. */
 const MAX_BASELINE_BYTES = 256 * 1024 * 1024
 
-/** Adds attributes that the user did not set, in the format of OTEL_RESOURCE_ATTRIBUTES. */
+const runnerTemp = (): string => process.env.RUNNER_TEMP ?? '/tmp'
+const installFolder = (): string => join(runnerTemp(), 'mcpd-bin')
+
+/** A folder of its own for each database. The runner empties its temp folder after the job. */
+function newFolder(): string {
+  const folder = join(runnerTemp(), `mcpd-${randomUUID()}`)
+  mkdirSync(folder, { recursive: true })
+  return folder
+}
+
+/** Adds attributes to a value of OTEL_RESOURCE_ATTRIBUTES. The ones that are there stay. */
 export function withAttributes(existing: string, added: Record<string, string>): string {
   const names = new Set(existing.split(',').map((pair) => pair.split('=')[0]?.trim()))
   const missing = Object.entries(added).filter(([name]) => !names.has(name))
@@ -23,19 +33,30 @@ export function withAttributes(existing: string, added: Record<string, string>):
     .join(',')
 }
 
-/** Tells the SDKs and each OpenTelemetry exporter of the job where to send, and what the runs belong to. */
-function exportSettings(
-  endpoint: string,
-  apiKey: string,
-  project: string,
-  commit: string,
-  marker: string,
-): void {
+const withoutVersion = (attributes: string): string =>
+  attributes
+    .split(',')
+    .filter((pair) => !/^\s*service\.version\s*=/.test(pair))
+    .join(',')
+
+interface Target {
+  endpoint: string
+  apiKey: string
+  project: string
+  /** The service version of the runs. */
+  version: string
+  /** Whether the version has to replace the one of the user, because the report finds the runs by it. */
+  force: boolean
+}
+
+/** Tells the SDKs and each OpenTelemetry exporter of the job where to send. */
+function exportSettings({ endpoint, apiKey, project, version, force }: Target): void {
+  const { MCPD_ENVIRONMENT, MCPD_SERVICE_VERSION, OTEL_RESOURCE_ATTRIBUTES = '' } = process.env
   setOutput('endpoint', endpoint)
   setEnv('MCPD_ENDPOINT', endpoint)
   if (project !== '') setEnv('MCPD_PROJECT', project)
-  if (process.env.MCPD_ENVIRONMENT === undefined) setEnv('MCPD_ENVIRONMENT', 'ci')
-  setEnv('MCPD_SERVICE_VERSION', marker)
+  if (!MCPD_ENVIRONMENT) setEnv('MCPD_ENVIRONMENT', 'ci')
+  if (force || !MCPD_SERVICE_VERSION) setEnv('MCPD_SERVICE_VERSION', version)
   setEnv('OTEL_EXPORTER_OTLP_ENDPOINT', endpoint)
   setEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf')
   if (apiKey !== '') {
@@ -44,70 +65,80 @@ function exportSettings(
   }
   setEnv(
     'OTEL_RESOURCE_ATTRIBUTES',
-    withAttributes(process.env.OTEL_RESOURCE_ATTRIBUTES ?? '', {
+    withAttributes(force ? withoutVersion(OTEL_RESOURCE_ATTRIBUTES) : OTEL_RESOURCE_ATTRIBUTES, {
       'deployment.environment.name': 'ci',
-      'mcpd.release': commit,
-      'mcpd.run_id': marker,
+      'service.version': version,
       ...(project !== '' && { 'mcpd.project': project }),
     }),
   )
 }
 
-/** Puts the database of the base branch's newest run in place, so that both can be compared in one mcpd. */
-async function fetchBaseline(job: Job, settings: Settings, folder: string): Promise<Session['baseline']> {
+interface FetchedBaseline {
+  folder: string
+  branch: string
+  commit: string
+}
+
+/** Gets the database of the base branch's newest run, so that both can be compared in one mcpd. */
+async function fetchBaseline(job: Job, settings: Settings): Promise<FetchedBaseline | undefined> {
   if (!job.pull || settings.githubToken === '') return undefined
-  const { baseBranch } = job.pull
+  const { baseBranch: branch } = job.pull
   try {
     const github = new GitHub(job, settings.githubToken)
-    const artifact = await github.newestArtifact(settings.artifactName, baseBranch)
+    const artifact = await github.newestArtifact(settings.artifactName, branch)
     if (!artifact) {
       info(
-        `No earlier run of this workflow on ${baseBranch} kept the artifact ${settings.artifactName}, so there is nothing to compare with.`,
+        `No run of this workflow on ${branch} kept the artifact ${settings.artifactName}, so there is nothing to compare with.`,
       )
       return undefined
     }
     if (artifact.size > MAX_BASELINE_BYTES) {
-      info(`The database of ${baseBranch} is larger than 256 MB, so the action does not compare with it.`)
+      info(`The database of ${branch} is larger than 256 MB, so the action does not compare with it.`)
       return undefined
     }
+    const folder = newFolder()
     const archive = join(folder, 'baseline.zip')
     await github.downloadArtifact(artifact.id, archive)
-    const found = await unzip(archive, 'mcpd.db', databasePath(folder))
-    rmSync(archive, { force: true })
-    return found ? { branch: baseBranch, commit: artifact.commit } : undefined
+    if (!(await unzip(archive, 'mcpd.db', databasePath(folder)))) return undefined
+    await unzip(archive, 'mcpd.db-wal', `${databasePath(folder)}-wal`)
+    return { folder, branch, commit: artifact.commit }
   } catch (error) {
-    rmSync(databasePath(folder), { force: true })
     info(
       isRefused(error)
-        ? `The job may not read the artifacts of ${baseBranch}, so it is not compared. Add the permission "actions: read" to the job.`
-        : `The database of ${baseBranch} could not be read, so it is not compared: ${messageOf(error)}`,
+        ? `The job may not read the artifacts of ${branch}, so it is not compared. Add the permission "actions: read" to the job.`
+        : `The database of ${branch} could not be read, so it is not compared: ${messageOf(error)}`,
     )
     return undefined
   }
 }
 
 async function startLocal(job: Job, settings: Settings, binary: Binary, startedAt: string): Promise<Session> {
-  const folder = join(process.env.RUNNER_TEMP ?? '/tmp', `mcpd-${randomUUID()}`)
-  mkdirSync(folder, { recursive: true })
-  let baseline = await fetchBaseline(job, settings, folder)
-  const daemon = await start(binary.path, folder, settings.project).catch((error: unknown) => {
-    if (!baseline) throw error
-    // An mcpd that is older than the one that wrote the database may not read it.
-    info(
-      `mcpd ${binary.version} does not start with the database of ${baseline.branch}, so it is not compared.`,
-    )
-    baseline = undefined
-    for (const end of ['', '-wal', '-shm']) rmSync(databasePath(folder) + end, { force: true })
-    return start(binary.path, folder, settings.project)
+  let baseline = await fetchBaseline(job, settings)
+  let daemon: Daemon | undefined
+  if (baseline) {
+    const { branch, folder } = baseline
+    daemon = await start(binary.path, folder, settings.project).catch(() => undefined)
+    if (!daemon) {
+      // An mcpd that is older than the one that wrote the database may not read it.
+      info(`mcpd ${binary.version} does not start with the database of ${branch}, so it is not compared.`)
+      baseline = undefined
+    }
+  }
+  daemon ??= await start(binary.path, newFolder(), settings.project)
+  exportSettings({
+    endpoint: daemon.endpoint,
+    apiKey: '',
+    project: settings.project,
+    version: job.commit.slice(0, 7),
+    force: false,
   })
-  exportSettings(daemon.endpoint, '', settings.project, job.commit, job.commit.slice(0, 7))
   info(`mcpd ${binary.version} listens on ${daemon.endpoint}.`)
   return {
     startedAt,
     endpoint: daemon.endpoint,
     binary: binary.path,
-    daemon: { pid: daemon.pid, folder },
-    ...(baseline && { baseline }),
+    daemon: { pid: daemon.pid, folder: daemon.folder },
+    ...(baseline && { baseline: { branch: baseline.branch, commit: baseline.commit } }),
   }
 }
 
@@ -118,9 +149,9 @@ async function useRemote(
   startedAt: string,
 ): Promise<Session> {
   mask(remote.apiKey)
-  // The project can hold the runs of other jobs, so the runs of this one carry a name that only it has.
+  // The project can hold the runs of other jobs, so the runs of this one carry a version that only it has.
   const marker = `${job.commit.slice(0, 7)}-${job.runId}-${job.attempt}-${randomUUID().slice(0, 8)}`
-  exportSettings(remote.endpoint, remote.apiKey, settings.project, job.commit, marker)
+  exportSettings({ ...remote, project: settings.project, version: marker, force: true })
   await new Mcpd({ ...remote, project: settings.project || '*' }).check().catch((error: unknown) => {
     annotate(
       'warning',
@@ -139,8 +170,6 @@ async function useRemote(
   info(`The runs of this job go to ${remote.endpoint}.`)
   return { startedAt, endpoint: remote.endpoint, marker, ...(binary && { binary: binary.path }) }
 }
-
-const installFolder = (): string => join(process.env.RUNNER_TEMP ?? '/tmp', 'mcpd-bin')
 
 export async function prepare(): Promise<void> {
   const startedAt = new Date().toISOString()

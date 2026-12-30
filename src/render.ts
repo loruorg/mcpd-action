@@ -9,11 +9,14 @@ const MAX_NAME = 80
 const MAX_ERROR = 400
 
 const count = new Intl.NumberFormat('en-US')
+const cents = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const smallAmount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+const tinyAmount = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 })
 
 export const formats: Formats = {
   cost(value) {
-    if (value !== 0 && value < 0.0001) return `$${value.toPrecision(2)}`
-    return `$${value.toFixed(value !== 0 && value < 1 ? 4 : 2)}`
+    const format = value === 0 || value >= 1 ? cents : value < 0.01 ? tinyAmount : smallAmount
+    return `$${format.format(value)}`
   },
   time(milliseconds) {
     if (milliseconds < 1000) return `${Math.round(milliseconds)} ms`

@@ -67,6 +67,7 @@ test('a job is reported, and its database opens later', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'open-'))
   writeFileSync(join(folder, 'a.zip'), github.artifacts[0]?.content ?? '')
   assert.equal(await unzip(join(folder, 'a.zip'), 'mcpd.db', join(folder, 'mcpd.db')), true)
+  await unzip(join(folder, 'a.zip'), 'mcpd.db-wal', join(folder, 'mcpd.db-wal'))
   const { path } = await install('latest', join(folder, 'bin'))
   const daemon = await start(path, folder, '')
   try {
@@ -83,7 +84,7 @@ test('a job over its limits fails', async () => {
   })
   assert.equal(end.status, 1)
   assert.match(end.log, /::error title=mcpd::Failed runs: 1 of 1, limit 0\./)
-  assert.match(end.log, /::error title=mcpd::Cost: \$0\.0008, limit \$0\.0001\./)
+  assert.match(end.log, /::error title=mcpd::Cost: \$0\.00075, limit \$0\.0001\./)
   assert.match(end.log, /::error title=mcpd::Slowest run: 1\.5 s, limit 1\.0 s\./)
   assert.match(job.summary, /\*\*Failed\*\*\. Cost/)
   assert.doesNotMatch(job.summary, /gh run download/)
@@ -135,6 +136,7 @@ async function experiment(env: Record<string, string>, id: string, right: number
       'scores',
       {
         score_id: '',
+        source: 'experiment',
         scorer_id: 'exact_match',
         value: item < right ? 1 : 0,
         min: 0,

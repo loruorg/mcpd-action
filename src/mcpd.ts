@@ -71,7 +71,7 @@ export interface Selection {
   from?: string
   /** Only runs that started before this. */
   to?: string
-  /** Only runs with this service version or run id. */
+  /** Only runs with this service version. */
   marker?: string
 }
 
@@ -164,14 +164,7 @@ export class Mcpd {
             limit: PAGE_SIZE,
             ...(from !== undefined && { from }),
             ...(to !== undefined && { to }),
-            ...(marker !== undefined && {
-              filter: {
-                or: [
-                  { field: 'service_version', value: marker },
-                  { field: 'run_id', value: marker },
-                ],
-              },
-            }),
+            ...(marker !== undefined && { filter: { field: 'service_version', value: marker } }),
             ...(cursor !== undefined && { cursor }),
           },
         ),
