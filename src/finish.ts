@@ -158,7 +158,8 @@ export async function finish(): Promise<void> {
   if (settings.comment) {
     const short = {
       ...view,
-      job: job.name,
+      // The jobs of a matrix have one name, but each has an artifact name of its own.
+      job: settings.artifactName.replace(/^mcpd-/, '') || job.name,
       maxRuns: MAX_COMMENT_RUNS,
       footer: `[The whole report](${jobLink})`,
     }
