@@ -15,6 +15,8 @@ ORDERS = {number: f"{3 + number % 25} March" for number in range(4401, 4425)}
 def look_up(order: int) -> str:
     with mcpd.span("lookup_order", kind=SpanKind.TOOL_CALL) as tool:
         tool.set_input({"order": order})
+        if order % 25 < 10:
+            raise TimeoutError("orders API did not answer in 2 s")
         day = ORDERS[order]
         tool.set_output({"arrives": day})
         return day
