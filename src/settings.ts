@@ -9,9 +9,17 @@ export interface Limits {
   maxDurationMs?: number
 }
 
+export interface Remote {
+  endpoint: string
+  /** Goes to the steps of the job, which send their runs with it. */
+  apiKey: string
+  /** Reads the runs back for the report, and stays in the action. */
+  readKey: string
+}
+
 export interface Settings {
   /** An mcpd outside the job. Absent when the action has to start one. */
-  remote?: { endpoint: string; apiKey: string }
+  remote?: Remote
   project: string
   version: string
   limits: Limits
@@ -23,14 +31,14 @@ export interface Settings {
   githubToken: string
 }
 
-function readRemote(): Settings['remote'] {
+function readRemote(): Remote | undefined {
   const apiKey = input('api-key')
   const endpoint = input('endpoint') || (apiKey === '' ? '' : HOSTED_ENDPOINT)
   if (endpoint === '') return undefined
   if (!URL.canParse(endpoint) || !/^https?:$/.test(new URL(endpoint).protocol)) {
     throw new SettingError('endpoint must be an address such as https://api.mcpd.sh.')
   }
-  return { endpoint: endpoint.replace(/\/+$/, ''), apiKey }
+  return { endpoint: endpoint.replace(/\/+$/, ''), apiKey, readKey: input('read-key') || apiKey }
 }
 
 function readLimits(): Limits {

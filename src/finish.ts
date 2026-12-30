@@ -92,7 +92,7 @@ async function readReport(session: Session, settings: Settings): Promise<Report>
   const { baseline, marker } = session
   const mcpd = new Mcpd({
     endpoint: session.endpoint,
-    apiKey: session.daemon ? '' : (settings.remote?.apiKey ?? ''),
+    apiKey: session.daemon ? '' : (settings.remote?.readKey ?? ''),
     project: session.daemon ? '*' : settings.project || '*',
   })
   return collect({

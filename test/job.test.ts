@@ -92,10 +92,15 @@ function settingsOf(inputs: Record<string, string>) {
 
 test('settings', () => {
   assert.equal(settingsOf({}).remote, undefined)
-  assert.deepEqual(settingsOf({ 'api-key': 'k' }).remote, { endpoint: 'https://api.mcpd.sh', apiKey: 'k' })
+  assert.deepEqual(settingsOf({ 'api-key': 'k' }).remote, {
+    endpoint: 'https://api.mcpd.sh',
+    apiKey: 'k',
+    readKey: 'k',
+  })
   assert.deepEqual(settingsOf({ endpoint: 'http://mcpd:4317/' }).remote, {
     endpoint: 'http://mcpd:4317',
     apiKey: '',
+    readKey: '',
   })
   assert.deepEqual(settingsOf({ 'max-cost': '0.5', 'max-failed-runs': '0', 'max-duration': '1.5m' }).limits, {
     maxCost: 0.5,

@@ -9,7 +9,10 @@ inputs:
     description: The address of your mcpd. Without it and without api-key, the action starts an mcpd in the job. With api-key alone it is https://api.mcpd.sh.
     default: ""
   api-key:
-    description: A key of that mcpd with the ingest and read scopes, and the write scope when the job runs experiments. Pass it from a secret.
+    description: A key of that mcpd with the ingest scope. The steps of the job get it to send their runs. Pass it from a secret.
+    default: ""
+  read-key:
+    description: A key with the read scope for the report, when api-key does not have it. The hosted mcpd gives each key one scope. The steps of the job do not get it.
     default: ""
   project:
     description: The mcpd project of the runs. A key of the hosted mcpd has its project.

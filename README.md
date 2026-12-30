@@ -3,7 +3,12 @@
 A GitHub Action that records what your AI agents do in a job. At the end of the job you see each run with its outcome,
 model calls, tool calls, tokens, cost and time. Failed runs come first, with the step that failed and its error.
 
-![The job summary: two of 26 runs failed, with their steps, tokens and cost](store/summary.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="store/report-dark.png" />
+  <img alt="The report of a job on a pull request: 9 of 24 runs failed at lookup_order, and exact_match regressed against main" src="store/report-light.png" width="816" />
+</picture>
+
+The [example pull request](https://github.com/loruorg/mcpd-action/pull/1) has this report as a comment.
 
 The action starts [mcpd](https://mcpd.sh) in the job, so you need no account and no server. mcpd is open source and
 records prompts, answers and tool calls. The database stays with the workflow run as an artifact, and you can open it on
@@ -84,21 +89,22 @@ runs, and the whole 95% confidence interval is on the worse side. Set `fail-on-r
 
 ## Settings
 
-| Input                | Default                       |                                                                                  |
-| -------------------- | ----------------------------- | -------------------------------------------------------------------------------- |
-| `max-cost`           |                               | Fail when all runs together cost more, in US dollars                             |
-| `max-failed-runs`    |                               | Fail when more runs failed                                                       |
-| `max-duration`       |                               | Fail when a run takes longer, such as `90s` or `5m`                              |
-| `comment`            | `false`                       | Write the report on the pull request too. The next push updates the same comment |
-| `baseline`           | the newest on the base branch | The id of the experiment to compare with                                         |
-| `fail-on-regression` | `true`                        | Fail when a scorer regressed                                                     |
-| `artifact`           | `true`                        | Keep the database as an artifact                                                 |
-| `artifact-name`      | `mcpd-<job>`                  | In a matrix, the number of the job is added                                      |
-| `endpoint`           |                               | An mcpd outside the job                                                          |
-| `api-key`            |                               | A key of that mcpd. Alone, it is for the hosted one at `https://api.mcpd.sh`     |
-| `project`            |                               | The project on that mcpd                                                         |
-| `version`            | `latest`                      | The mcpd release to install                                                      |
-| `github-token`       | `github.token`                | Reads the artifact of the base branch and writes the comment                     |
+| Input                | Default                       |                                                                                                        |
+| -------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `max-cost`           |                               | Fail when all runs together cost more, in US dollars                                                   |
+| `max-failed-runs`    |                               | Fail when more runs failed                                                                             |
+| `max-duration`       |                               | Fail when a run takes longer, such as `90s` or `5m`                                                    |
+| `comment`            | `false`                       | Write the report on the pull request too. The next push updates the same comment                       |
+| `baseline`           | the newest on the base branch | The id of the experiment to compare with                                                               |
+| `fail-on-regression` | `true`                        | Fail when a scorer regressed                                                                           |
+| `artifact`           | `true`                        | Keep the database as an artifact                                                                       |
+| `artifact-name`      | `mcpd-<job>`                  | In a matrix, the number of the job is added                                                            |
+| `endpoint`           |                               | An mcpd outside the job                                                                                |
+| `api-key`            |                               | The key that the steps of the job send with. Alone, it is for the hosted mcpd at `https://api.mcpd.sh` |
+| `read-key`           | `api-key`                     | The key that the action reads the report with                                                          |
+| `project`            |                               | The project on that mcpd                                                                               |
+| `version`            | `latest`                      | The mcpd release to install                                                                            |
+| `github-token`       | `github.token`                | Reads the artifact of the base branch and writes the comment                                           |
 
 The output `endpoint` is the address of the mcpd that records the job.
 
@@ -107,21 +113,27 @@ The output `endpoint` is the address of the mcpd that records the job.
 ```yaml
 - uses: loruorg/mcpd-action@v1
   with:
-    endpoint: ${{ vars.MCPD_ENDPOINT }}
     api-key: ${{ secrets.MCPD_API_KEY }}
+    read-key: ${{ secrets.MCPD_READ_KEY }}
+    endpoint: https://mcpd.example.com # not for the hosted one
 ```
 
-The runs stay in that mcpd with your other runs, and the report links each one. There is no artifact. The key needs the
-scopes `ingest` and `read`, and `write` for experiments. The action finds the runs of the job by their service version, which
-it sets to a value of its own in `MCPD_SERVICE_VERSION`. An agent that sets another one in its code is not in the report.
+The runs stay in that mcpd with your other runs, and the report links each one. There is no artifact. The steps of the job
+get `api-key`, a key with the scope `ingest`. The action reads the report with `read-key`, a key with the scope `read`, and
+keeps it to itself. The hosted mcpd gives each key one scope. On your own, one key can have both, and `read-key` is not
+necessary.
 
-To compare experiments there, give `baseline` the id of the one to compare with.
+The action finds the runs of the job by their service version, which it sets to a value of its own in
+`MCPD_SERVICE_VERSION`. An agent that sets another one in its code is not in the report.
+
+An experiment writes to mcpd and reads from it with the key of the job, so that key needs the scopes `ingest`, `read` and
+`write`. Only an mcpd of your own has such a key. Give `baseline` the id of the experiment to compare with.
 
 ## Pull requests from forks
 
 - For `pull_request`, GitHub gives a fork no secrets. The action then starts an mcpd in the job, and the summary is as usual.
 - For `pull_request_target` and `workflow_run`, GitHub does give secrets. When the code comes from a fork, the action does
-  not hand `api-key` to the job and writes no comment. Your other secrets are still there: do not run the code of a fork in
+  not hand your keys to the job and writes no comment. Your other secrets are still there: do not run the code of a fork in
   such a workflow.
 - The token of a fork's pull request may not write comments, so the report is in the summary only.
 
@@ -167,7 +179,7 @@ npm run test:daemon
 ```
 
 `npm run test:daemon` runs both parts of the action against a real mcpd, with a stand-in for GitHub's services. The workflow
-[Action](.github/workflows/action.yml) uses the action on real runners.
+[Runners](.github/workflows/runners.yml) uses the action on real runners.
 
 The [integration page](https://mcpd.sh/integrations/github-actions) has more examples. Questions go to the
 [issues](https://github.com/loruorg/mcpd-action/issues) or to hi@mcpd.sh.

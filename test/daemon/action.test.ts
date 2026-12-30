@@ -234,7 +234,12 @@ test('one comment follows the pull request', async () => {
 
 test('the code of a fork gets no key', async () => {
   for (const event of ['pull_request', 'pull_request_target']) {
-    const inputs = { endpoint: 'https://mcpd.example', 'api-key': 'mk_secret_of_acme', artifact: 'false' }
+    const inputs = {
+      endpoint: 'https://mcpd.example',
+      'api-key': 'mk_secret_of_acme',
+      'read-key': 'mk_secret_2',
+      artifact: 'false',
+    }
     const { job, begin } = await runJob(
       { inputs, event: pullRequest('mallory/shop', event) },
       async (env) => {
@@ -243,7 +248,7 @@ test('the code of a fork gets no key', async () => {
       },
     )
     assert.match(begin.log, /::notice title=mcpd::This job runs the code of a fork/)
-    assert.doesNotMatch(job.files, /mk_secret_of_acme|mcpd\.example/)
+    assert.doesNotMatch(job.files, /mk_secret|mcpd\.example/)
     assert.match(job.summary, /the run did not fail/)
   }
 })
@@ -251,9 +256,9 @@ test('the code of a fork gets no key', async () => {
 test('two jobs at once in one mcpd outside', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'own-'))
   const { path } = await install('latest', join(folder, 'bin'))
-  const daemon = await start(path, folder, 'shop', { MCPD_INGEST_KEYS: 'all', MCPD_READ_KEYS: 'all' })
+  const daemon = await start(path, folder, 'shop', { MCPD_INGEST_KEYS: 'sends', MCPD_READ_KEYS: 'reads' })
   t.after(() => stop(daemon.pid))
-  const inputs = { endpoint: daemon.endpoint, 'api-key': 'all' }
+  const inputs = { endpoint: daemon.endpoint, 'api-key': 'sends', 'read-key': 'reads' }
   const [one, two] = await Promise.all([
     runJob({ inputs }, async (env) => {
       await sendRun(env, answer())
@@ -269,18 +274,24 @@ test('two jobs at once in one mcpd outside', async (t) => {
     one.job.summary,
     /<a href="http:\/\/127\.0\.0\.1:\d+\/app\?project=shop&amp;trace=[0-9a-f]{32}">/,
   )
-  assert.match(one.begin.log, /::add-mask::all/)
+  assert.match(one.begin.log, /::add-mask::sends\n::add-mask::reads\n/)
+  assert.equal(one.job.env.MCPD_API_KEY, 'sends')
+  assert.doesNotMatch(one.job.files, /reads/)
   assert.equal(await fetch(`${daemon.endpoint}/healthz`).then((health) => health.status), 200)
 
   await t.test('a wrong key is reported at the start and does not stop the job', async () => {
-    const { begin, end } = await runJob({ inputs: { ...inputs, 'api-key': 'wrong' } }, async () => {})
+    const { begin, end } = await runJob({ inputs: { ...inputs, 'read-key': 'wrong' } }, async () => {})
     assert.match(begin.log, /::warning title=mcpd::The job cannot read from .* answered 401/)
     assert.equal(end.status, 0)
     assert.match(end.log, /could not be read/)
   })
+  await t.test('a key that only sends says what is missing', async () => {
+    const { begin } = await runJob({ inputs: { ...inputs, 'read-key': '' } }, async () => {})
+    assert.match(begin.log, /::warning title=mcpd::.*Give read-key a key with the read scope\./)
+  })
   await t.test('but it fails a job with limits', async () => {
     const { end } = await runJob(
-      { inputs: { ...inputs, 'api-key': 'wrong', 'max-cost': '1' } },
+      { inputs: { ...inputs, 'read-key': 'wrong', 'max-cost': '1' } },
       async () => {},
     )
     assert.equal(end.status, 1)

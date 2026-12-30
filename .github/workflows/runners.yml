@@ -1,5 +1,5 @@
 # Uses the action the way a user does, on each kind of runner, and checks what it left.
-name: Action
+name: Runners
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ on:
     - cron: '47 5 * * 1'
 
 concurrency:
-  group: action-${{ github.ref }}
+  group: runners-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,7 +18,7 @@ permissions:
   pull-requests: write
 
 env:
-  SDK: mcpd-sdk==0.2.0
+  SDK: mcpd-sdk
 
 jobs:
   runner:
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http opentelemetry-instrumentation-openai-v2 openai
+      - run: pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http openinference-instrumentation-openai openai
       - run: python test/workflow/openai_agent.py
 
   matrix:
@@ -92,14 +92,15 @@ jobs:
         image: ghcr.io/loruorg/mcpd
         ports: ['4317:4317']
         env:
-          MCPD_INGEST_KEYS: example-key
-          MCPD_READ_KEYS: example-key
+          MCPD_INGEST_KEYS: key-that-sends
+          MCPD_READ_KEYS: key-that-reads
     steps:
       - uses: actions/checkout@v6
       - uses: ./
         with:
           endpoint: http://localhost:4317
-          api-key: example-key
+          api-key: key-that-sends
+          read-key: key-that-reads
           max-failed-runs: 1
       - run: pip install "$SDK" && python test/workflow/agent.py
 

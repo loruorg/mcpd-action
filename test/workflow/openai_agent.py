@@ -1,13 +1,13 @@
-"""An agent with OpenAI's client and OpenTelemetry's own instrumentation. It knows nothing of mcpd."""
+"""An agent with OpenAI's client and an OpenTelemetry instrumentation. It knows nothing of mcpd."""
 
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from openai import OpenAI
+from openinference.instrumentation.openai import OpenAIInstrumentor
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
