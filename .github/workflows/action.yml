@@ -83,16 +83,6 @@ jobs:
       - uses: ./
       - run: pip install "$SDK" && python test/workflow/agent.py
 
-  experiment:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./
-        with:
-          comment: true
-      - run: pip install "$SDK" && python test/workflow/experiment.py
-
   own-mcpd:
     name: an mcpd outside the job
     runs-on: ubuntu-latest
@@ -126,7 +116,7 @@ jobs:
       - run: pip install "$SDK" && python test/workflow/agent.py
 
   result:
-    needs: [runner, container, opentelemetry, matrix, experiment, own-mcpd, over-the-limit]
+    needs: [runner, container, opentelemetry, matrix, own-mcpd, over-the-limit]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,0 +1,27 @@
+# The example of the README: a support agent answers 24 questions, on main and on each pull request.
+name: Example
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  support-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          max-cost: 0.05
+          max-failed-runs: 0
+          max-duration: 30s
+          comment: true
+      - run: pip install mcpd-sdk
+      - run: python examples/evaluate.py

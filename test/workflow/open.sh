@@ -13,4 +13,4 @@ for folder in "$1"/*/; do
   [ "$runs" -gt 0 ]
   found=$((found + 1))
 done
-[ "$found" -ge 7 ]
+[ "$found" -ge 8 ]
