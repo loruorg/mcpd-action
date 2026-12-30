@@ -3,7 +3,12 @@
 A GitHub Action that records what your AI agents do in a job. At the end of the job you see each run with its outcome,
 model calls, tool calls, tokens, cost and time. Failed runs come first, with the step that failed and its error.
 
-![The job summary: two of 26 runs failed, with their steps, tokens and cost](store/summary.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="store/report-dark.png" />
+  <img alt="The report of a job on a pull request: 9 of 24 runs failed at lookup_order, and exact_match regressed against main" src="store/report-light.png" width="816" />
+</picture>
+
+The [example pull request](https://github.com/loruorg/mcpd-action/pull/1) has this report as a comment.
 
 The action starts [mcpd](https://mcpd.sh) in the job, so you need no account and no server. mcpd is open source and
 records prompts, answers and tool calls. The database stays with the workflow run as an artifact, and you can open it on
