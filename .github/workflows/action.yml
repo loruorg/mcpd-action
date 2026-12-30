@@ -1,0 +1,154 @@
+# Uses the action the way a user does, on each kind of runner, and checks what it left.
+name: Action
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '47 5 * * 1'
+
+concurrency:
+  group: action-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+env:
+  SDK: mcpd-sdk==0.2.0
+
+jobs:
+  runner:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          artifact-name: mcpd-${{ matrix.os }}
+          max-failed-runs: 1
+          max-cost: 0.01
+          max-duration: 1m
+          comment: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install "$SDK"
+      - run: python test/workflow/agent.py
+      - run: mcpd eval --help > /dev/null
+
+  container:
+    runs-on: ubuntu-latest
+    container: python:3.13-alpine
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          max-failed-runs: 1
+      - run: pip install "$SDK"
+      - run: python test/workflow/agent.py
+
+  opentelemetry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          max-cost: 0.01
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http opentelemetry-instrumentation-openai-v2 openai
+      - run: python test/workflow/openai_agent.py
+
+  matrix:
+    name: matrix ${{ matrix.leg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        leg: [a, b]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+      - run: pip install "$SDK" && python test/workflow/agent.py
+
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          comment: true
+      - run: pip install "$SDK" && python test/workflow/experiment.py
+
+  own-mcpd:
+    name: an mcpd outside the job
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mcpd:
+        image: ghcr.io/loruorg/mcpd
+        ports: ['4317:4317']
+        env:
+          MCPD_INGEST_KEYS: example-key
+          MCPD_READ_KEYS: example-key
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          endpoint: http://localhost:4317
+          api-key: example-key
+          max-failed-runs: 1
+      - run: pip install "$SDK" && python test/workflow/agent.py
+
+  over-the-limit:
+    name: over the limit (has to fail)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          max-failed-runs: 0
+      - run: pip install "$SDK" && python test/workflow/agent.py
+
+  result:
+    needs: [runner, container, opentelemetry, matrix, experiment, own-mcpd, over-the-limit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: The other jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          ! grep -Eq 'failure|cancelled|skipped' <<< "$RESULTS"
+      - name: The job over its limit failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("over the limit")) | .conclusion' | tee conclusion
+          grep -qx failure conclusion
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Each database opens in mcpd
+        run: |
+          curl -fsSL https://mcpd.sh/install.sh | sh
+          bash test/workflow/open.sh artifacts

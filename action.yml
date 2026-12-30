@@ -1,0 +1,53 @@
+name: mcpd agent runs
+description: See what your AI agents did in a job, with tokens, cost and errors, and fail the job when they get worse.
+author: mcpd
+branding:
+  icon: activity
+  color: orange
+inputs:
+  endpoint:
+    description: The address of your mcpd. Without it and without api-key, the action starts an mcpd in the job. With api-key alone it is https://api.mcpd.sh.
+    default: ""
+  api-key:
+    description: A key of that mcpd with the ingest and read scopes, and the write scope when the job runs experiments. Pass it from a secret.
+    default: ""
+  project:
+    description: The mcpd project of the runs. A key of the hosted mcpd has its project.
+    default: ""
+  version:
+    description: The mcpd release to install, such as 0.2.0.
+    default: latest
+  max-cost:
+    description: Fail the job when its runs cost more than this together, in US dollars.
+    default: ""
+  max-failed-runs:
+    description: Fail the job when more runs than this failed. 0 allows none.
+    default: ""
+  max-duration:
+    description: Fail the job when a run takes longer than this, such as 90s or 5m.
+    default: ""
+  baseline:
+    description: The id of the experiment to compare with. By default the newest one of the base branch on the same dataset, for a pull request with an mcpd in the job.
+    default: ""
+  fail-on-regression:
+    description: Fail the job when a scorer regressed against the baseline.
+    default: "true"
+  comment:
+    description: Write the report as a comment on the pull request too, and update it with each push. Needs the permission pull-requests write.
+    default: "false"
+  artifact:
+    description: Keep the database of the mcpd in the job as an artifact.
+    default: "true"
+  artifact-name:
+    description: The name of that artifact.
+    default: mcpd-${{ github.job }}${{ strategy.job-total > 1 && format('-{0}', strategy.job-index) || '' }}
+  github-token:
+    description: The token that reads the artifact of the base branch and writes the comment.
+    default: ${{ github.token }}
+outputs:
+  endpoint:
+    description: The address of the mcpd that records the job, also in MCPD_ENDPOINT.
+runs:
+  using: node24
+  main: src/main.ts
+  post: src/post.ts
