@@ -67,18 +67,22 @@ export async function install(version: string, folder: string): Promise<Binary> 
   }
   // The address with `latest` redirects to the newest release, so no request counts against the API limit.
   const release = version === 'latest' ? `${RELEASES}/latest/download` : `${RELEASES}/download/v${version}`
-  const sums = await request(`${release}/SHA256SUMS`, { attempts: DOWNLOAD_ATTEMPTS }).catch((error: unknown) => {
-    if (error instanceof HttpError && error.status === 404) {
-      throw new SettingError(`mcpd has no release ${version}. The releases are at ${RELEASES}.`)
-    }
-    throw error
-  })
+  const sums = await request(`${release}/SHA256SUMS`, { attempts: DOWNLOAD_ATTEMPTS }).catch(
+    (error: unknown) => {
+      if (error instanceof HttpError && error.status === 404) {
+        throw new SettingError(`mcpd has no release ${version}. The releases are at ${RELEASES}.`)
+      }
+      throw error
+    },
+  )
   const archive = findArchive(await sums.text(), target)
   if (!archive) throw new Error(`The release ${version} of mcpd has no archive for ${target}.`)
 
   mkdirSync(folder, { recursive: true })
   const path = join(folder, archive.file)
-  await download(`${RELEASES}/download/v${archive.version}/${archive.file}`, path, { attempts: DOWNLOAD_ATTEMPTS })
+  await download(`${RELEASES}/download/v${archive.version}/${archive.file}`, path, {
+    attempts: DOWNLOAD_ATTEMPTS,
+  })
   const sha256 = await sha256Of(path)
   if (sha256 !== archive.sha256) {
     rmSync(path, { force: true })
