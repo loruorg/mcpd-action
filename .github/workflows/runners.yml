@@ -18,7 +18,7 @@ permissions:
   pull-requests: write
 
 env:
-  SDK: mcpd-sdk==0.2.0
+  SDK: mcpd-sdk
 
 jobs:
   runner:
