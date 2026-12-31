@@ -238,6 +238,7 @@ test('the code of a fork gets no key', async () => {
       endpoint: 'https://mcpd.example',
       'api-key': 'mk_secret_of_acme',
       'read-key': 'mk_secret_2',
+      'write-key': 'mk_secret_3',
       artifact: 'false',
     }
     const { job, begin } = await runJob(
@@ -288,6 +289,13 @@ test('two jobs at once in one mcpd outside', async (t) => {
   await t.test('a key that only sends says what is missing', async () => {
     const { begin } = await runJob({ inputs: { ...inputs, 'read-key': '' } }, async () => {})
     assert.match(begin.log, /::warning title=mcpd::.*Give read-key a key with the read scope\./)
+  })
+  await t.test('a write key gives the job what an experiment needs', async () => {
+    const { job, begin } = await runJob({ inputs: { ...inputs, 'write-key': 'writes' } }, async () => {})
+    assert.match(begin.log, /::add-mask::writes\n/)
+    assert.equal(job.env.MCPD_API_KEY, 'sends')
+    assert.equal(job.env.MCPD_READ_KEY, 'reads')
+    assert.equal(job.env.MCPD_WRITE_KEY, 'writes')
   })
   await t.test('but it fails a job with limits', async () => {
     const { end } = await runJob(

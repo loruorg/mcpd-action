@@ -142,17 +142,22 @@ async function startLocal(job: Job, settings: Settings, binary: Binary, startedA
   }
 }
 
-function maskKeys({ apiKey, readKey }: Remote): void {
+function maskKeys({ apiKey, readKey, writeKey }: Remote): void {
   mask(apiKey)
   mask(readKey)
+  mask(writeKey)
 }
 
 async function useRemote(job: Job, settings: Settings, remote: Remote, startedAt: string): Promise<Session> {
   maskKeys(remote)
   // The project can hold the runs of other jobs, so the runs of this one carry a version that only it has.
   const marker = `${job.commit.slice(0, 7)}-${job.runId}-${job.attempt}-${randomUUID().slice(0, 8)}`
-  const { endpoint, apiKey, readKey } = remote
+  const { endpoint, apiKey, readKey, writeKey } = remote
   exportSettings({ endpoint, apiKey, project: settings.project, version: marker, force: true })
+  if (writeKey !== '') {
+    setEnv('MCPD_WRITE_KEY', writeKey)
+    if (readKey !== '') setEnv('MCPD_READ_KEY', readKey)
+  }
   const reader = new Mcpd({ endpoint, apiKey: readKey, project: settings.project || '*' })
   await reader.check().catch((error: unknown) => {
     const hint = isRefused(error) ? ' Give read-key a key with the read scope.' : ''

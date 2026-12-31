@@ -13,8 +13,10 @@ export interface Remote {
   endpoint: string
   /** Goes to the steps of the job, which send their runs with it. */
   apiKey: string
-  /** Reads the runs back for the report, and stays in the action. */
+  /** Reads the runs back for the report. It stays in the action when there is no write key. */
   readKey: string
+  /** For experiments, which read and write. The steps of the job then get the read key too. */
+  writeKey: string
 }
 
 export interface Settings {
@@ -38,7 +40,12 @@ function readRemote(): Remote | undefined {
   if (!URL.canParse(endpoint) || !/^https?:$/.test(new URL(endpoint).protocol)) {
     throw new SettingError('endpoint must be an address such as https://api.mcpd.sh.')
   }
-  return { endpoint: endpoint.replace(/\/+$/, ''), apiKey, readKey: input('read-key') || apiKey }
+  return {
+    endpoint: endpoint.replace(/\/+$/, ''),
+    apiKey,
+    readKey: input('read-key') || apiKey,
+    writeKey: input('write-key'),
+  }
 }
 
 function readLimits(): Limits {

@@ -12,7 +12,10 @@ inputs:
     description: A key of that mcpd with the ingest scope. The steps of the job get it to send their runs. Pass it from a secret.
     default: ""
   read-key:
-    description: A key with the read scope for the report, when api-key does not have it. The hosted mcpd gives each key one scope. The steps of the job do not get it.
+    description: A key with the read scope for the report, when api-key does not have it. The hosted mcpd gives each key one scope. The steps of the job get it only with write-key.
+    default: ""
+  write-key:
+    description: A key with the write scope, for a job that runs experiments. The steps of the job get it and read-key, because an experiment reads its dataset and writes its scores.
     default: ""
   project:
     description: The mcpd project of the runs. A key of the hosted mcpd has its project.

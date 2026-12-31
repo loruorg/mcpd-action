@@ -101,6 +101,7 @@ runs, and the whole 95% confidence interval is on the worse side. Set `fail-on-r
 | `endpoint`           |                               | An mcpd outside the job                                                                                |
 | `api-key`            |                               | The key that the steps of the job send with. Alone, it is for the hosted mcpd at `https://api.mcpd.sh` |
 | `read-key`           | `api-key`                     | The key that the action reads the report with                                                          |
+| `write-key`          |                               | The key that an experiment writes with. The steps of the job then get `read-key` too                   |
 | `project`            |                               | The project on that mcpd                                                                               |
 | `version`            | `latest`                      | The mcpd release to install                                                                            |
 | `github-token`       | `github.token`                | Reads the artifact of the base branch and writes the comment                                           |
@@ -125,8 +126,9 @@ necessary.
 The action finds the runs of the job by their service version, which it sets to a value of its own in
 `MCPD_SERVICE_VERSION`. An agent that sets another one in its code is not in the report.
 
-An experiment writes to mcpd and reads from it with the key of the job, so that key needs the scopes `ingest`, `read` and
-`write`. Only an mcpd of your own has such a key. Give `baseline` the id of the experiment to compare with.
+An experiment also reads its dataset and writes its scores. Give `write-key` a key with the scope `write`, and the steps of
+the job get it and `read-key`, in the variables that the mcpd SDKs read from version 0.5.0 on. Give `baseline` the id of the
+experiment to compare with.
 
 ## Pull requests from forks
 
